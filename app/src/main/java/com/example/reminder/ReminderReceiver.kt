@@ -80,15 +80,23 @@ class ReminderReceiver : BroadcastReceiver() {
             1 -> "Medium priority"
             else -> "Low priority"
         }
+        val accentColor = when (priority) {
+            0 -> 0xFFEF4444.toInt()
+            1 -> 0xFFF59E0B.toInt()
+            else -> 0xFF4F46E5.toInt()
+        }
         val body = if (notes.isNotBlank()) "$label · $notes" else "$label · tap to open"
 
         return NotificationCompat.Builder(context, ReminderApp.CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_popup_reminder)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(accentColor)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setAutoCancel(false)
             .setOngoing(priority == 0)
             .setContentIntent(openApp)

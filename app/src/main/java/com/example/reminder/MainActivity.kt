@@ -1,12 +1,14 @@
 package com.example.reminder
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.speech.RecognizerIntent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -28,6 +30,7 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.EventAvailable
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.*
@@ -44,7 +47,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.reminder.data.TaskEntity
+import com.example.reminder.ui.ProgressDashboardCard
 import com.example.reminder.ui.theme.ReminderTheme
+import com.example.reminder.widget.ReminderWidgetProvider
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
@@ -53,9 +58,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val openNewFromWidget = intent?.getBooleanExtra(ReminderWidgetProvider.EXTRA_OPEN_NEW_TASK, false) == true
         setContent {
             ReminderTheme {
-                ReminderScreen()
+                ReminderScreen(initialOpenNew = openNewFromWidget)
             }
         }
     }
@@ -66,15 +72,43 @@ private val repeatOptions = listOf(30 to "30m", 60 to "1h", 120 to "2h", 240 to 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ReminderScreen(vm: TaskViewModel = viewModel()) {
+fun ReminderScreen(vm: TaskViewModel = viewModel(), initialOpenNew: Boolean = false) {
     val context = LocalContext.current
     val tasks by vm.tasks.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
     var editingTask by remember { mutableStateOf<TaskEntity?>(null) }
-    var creating by remember { mutableStateOf(false) }
+    var voiceDraft by remember { mutableStateOf<TaskEntity?>(null) }
+    var creating by remember { mutableStateOf(initialOpenNew) }
     var tab by remember { mutableIntStateOf(0) }
+
+    val voiceLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+            if (!spoken.isNullOrBlank()) {
+                voiceDraft = VoiceTaskParser.parse(spoken)
+            }
+        }
+    }
+
+    val startVoiceInput: () -> Unit = {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Say e.g. \"Pay rent tomorrow at 9 am high priority\"")
+        }
+        try {
+            voiceLauncher.launch(intent)
+        } catch (_: Exception) {
+            scope.launch {
+                snackbarHostState.showSnackbar("Voice input is unavailable on this device")
+            }
+        }
+    }
 
     var hasNotifPermission by remember {
         mutableStateOf(
@@ -146,11 +180,23 @@ fun ReminderScreen(vm: TaskViewModel = viewModel()) {
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { creating = true },
-                icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                text = { Text("New task") }
-            )
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                SmallFloatingActionButton(
+                    onClick = startVoiceInput,
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                ) {
+                    Icon(Icons.Rounded.Mic, contentDescription = "Voice add task")
+                }
+                ExtendedFloatingActionButton(
+                    onClick = { creating = true },
+                    icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                    text = { Text("New task") }
+                )
+            }
         }
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
@@ -214,6 +260,13 @@ fun ReminderScreen(vm: TaskViewModel = viewModel()) {
             onSave = { vm.save(it); creating = false }
         )
     }
+    voiceDraft?.let { draft ->
+        TaskEditor(
+            initial = draft,
+            onDismiss = { voiceDraft = null },
+            onSave = { vm.save(it); voiceDraft = null }
+        )
+    }
     editingTask?.let { t ->
         TaskEditor(
             initial = t,
@@ -273,9 +326,12 @@ fun FocusList(
     }
 
     LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 140.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        item(key = "dashboard") {
+            ProgressDashboardCard(tasks = tasks)
+        }
         items(open, key = { it.id }) { t ->
             TaskCard(t, onToggle, onEdit, onDelete)
         }
@@ -433,7 +489,7 @@ fun TaskEditor(initial: TaskEntity?, onDismiss: () -> Unit, onSave: (TaskEntity)
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "New task" else "Edit task") },
+        title = { Text(if (initial == null || initial.id == 0L) "New task" else "Edit task") },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),

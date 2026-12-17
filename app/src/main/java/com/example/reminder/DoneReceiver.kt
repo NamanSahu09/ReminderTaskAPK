@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.example.reminder.data.AppDatabase
+import com.example.reminder.widget.ReminderWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -22,6 +23,7 @@ class DoneReceiver : BroadcastReceiver() {
                 dao.getById(taskId)?.let { dao.update(it.copy(done = true)) }
                 ReminderScheduler.cancel(context, taskId)
                 context.getSystemService(NotificationManager::class.java).cancel(taskId.toInt())
+                ReminderWidgetProvider.refreshAll(context)
             } finally {
                 pending.finish()
             }

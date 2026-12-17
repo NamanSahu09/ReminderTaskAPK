@@ -1,8 +1,9 @@
 package com.example.reminder
 
+import android.app.Application
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.Application
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -15,7 +16,13 @@ class ReminderApp : Application() {
 
         val channel = NotificationChannel(
             CHANNEL_ID, "Task reminders", NotificationManager.IMPORTANCE_HIGH
-        ).apply { description = "Reminders for your tasks, repeating until done" }
+        ).apply {
+            description = "Reminders for your tasks, repeating until done"
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            enableLights(true)
+            enableVibration(true)
+            setShowBadge(true)
+        }
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
 
         // Once a day, move unfinished past tasks to today.

@@ -28,6 +28,9 @@ interface TaskDao {
     @Query("SELECT * FROM tasks ORDER BY done ASC, priority ASC, dueAt ASC")
     fun observeAll(): Flow<List<TaskEntity>>
 
+    @Query("SELECT * FROM tasks WHERE done = 0 ORDER BY priority ASC, dueAt ASC")
+    suspend fun getOpenTasks(): List<TaskEntity>
+
     @Query("SELECT * FROM tasks WHERE id = :id")
     suspend fun getById(id: Long): TaskEntity?
 

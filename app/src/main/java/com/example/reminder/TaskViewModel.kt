@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.reminder.data.AppDatabase
 import com.example.reminder.data.TaskEntity
+import com.example.reminder.widget.ReminderWidgetProvider
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -32,6 +33,7 @@ class TaskViewModel(app: Application) : AndroidViewModel(app) {
                 ctx, saved.id, ReminderScheduler.respectQuietHours(saved.dueAt)
             )
         }
+        ReminderWidgetProvider.refreshAll(ctx)
     }
 
     fun toggleDone(task: TaskEntity) = viewModelScope.launch {
@@ -45,11 +47,14 @@ class TaskViewModel(app: Application) : AndroidViewModel(app) {
                 ctx, task.id, ReminderScheduler.respectQuietHours(updated.dueAt)
             )
         }
+        ReminderWidgetProvider.refreshAll(ctx)
     }
 
     fun delete(task: TaskEntity) = viewModelScope.launch {
-        ReminderScheduler.cancel(getApplication(), task.id)
+        val ctx = getApplication<Application>()
+        ReminderScheduler.cancel(ctx, task.id)
         dao.delete(task)
+        ReminderWidgetProvider.refreshAll(ctx)
     }
 
     fun restore(task: TaskEntity) = viewModelScope.launch {
@@ -60,11 +65,13 @@ class TaskViewModel(app: Application) : AndroidViewModel(app) {
                 ctx, newId, ReminderScheduler.respectQuietHours(task.dueAt)
             )
         }
+        ReminderWidgetProvider.refreshAll(ctx)
     }
 
     fun clearCompleted() = viewModelScope.launch {
         val ctx = getApplication<Application>()
         tasks.value.filter { it.done }.forEach { ReminderScheduler.cancel(ctx, it.id) }
         dao.deleteCompleted()
+        ReminderWidgetProvider.refreshAll(ctx)
     }
 }

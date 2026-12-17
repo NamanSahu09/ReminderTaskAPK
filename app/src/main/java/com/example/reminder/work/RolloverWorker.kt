@@ -5,6 +5,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.example.reminder.ReminderScheduler
 import com.example.reminder.data.AppDatabase
+import com.example.reminder.widget.ReminderWidgetProvider
 import java.util.Calendar
 
 /**
@@ -35,6 +36,7 @@ class RolloverWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 ReminderScheduler.respectQuietHours(maxOf(updated.dueAt, System.currentTimeMillis() + 1_000L))
             )
         }
+        ReminderWidgetProvider.refreshAll(applicationContext)
         return Result.success()
     }
 }
